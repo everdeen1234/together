@@ -437,7 +437,6 @@ body{min-height:100svh}
 
 <div class="app-intro"><h2>Your space to connect.</h2><p>Создайте комнату, пригласите друзей и смотрите видео вместе в одном пространстве.</p></div>
 <div class="notice" id="notice"></div>
-</main>
 <section class="auth-screen" id="authScreen" hidden>
  <div class="auth-backdrop">
   <div class="auth-orbit auth-orbit-one"></div><div class="auth-orbit auth-orbit-two"></div>
@@ -559,10 +558,21 @@ body{min-height:100svh}
 <script>
 const SUPABASE_URL="https://aphtdnasfsewitiosrhd.supabase.co";
 const SUPABASE_KEY="sb_publishable_Ww9ZnaIfYcwvJH1sm_RcFw_QABGdE6_";
-const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+if(!window.supabase||typeof window.supabase.createClient!=="function"){
+ const n=document.getElementById("notice");
+ if(n){n.textContent="Не загрузилась библиотека Supabase. Проверь подключение к cdn.jsdelivr.net и обнови страницу.";n.classList.add("show");}
+ throw new Error("Supabase SDK не загружен");
+}
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user=null,profileName="Гость",room=null,roomChannel=null,dbChatChannel=null,queueChannel=null,player=null,ytReady=false,pendingVideo=null,currentVideoId=null,queue=[],people={},remoteIds=new Set(),localStream=null,peers={},voiceOn=false;
-function say(s){const n=$("notice");n.textContent=s;n.classList.add("show");clearTimeout(window._sayT);window._sayT=setTimeout(clearSay,9000)}function clearSay(){$("notice").classList.remove("show")}
+function say(s){const n=$("notice");n.textContent=s;n.classList.add("show");clearTimeout(window._sayT);window._sayT=setTimeout(clearSay,12000)}function clearSay(){$("notice").classList.remove("show")}
+function supabaseNetworkMessage(err){
+ const m=String(err?.message||err||"");
+ if(/failed to fetch|networkerror|load failed|fetch failed|err_name_not_resolved/i.test(m))
+  return "Не удалось связаться с Supabase: браузер не получил ответ от сервера. Проверь адрес https://aphtdnasfsewitiosrhd.supabase.co/auth/v1/health . Если он не открывается — проверь статус проекта, URL, DNS, VPN/AdBlock и доступ к сети. Если открывается — пришли статус запроса token?grant_type=password из DevTools → Network.";
+ return m||"Неизвестная ошибка Supabase. Проверь DevTools → Console.";
+}
 $("notice").addEventListener("click",clearSay);
 function status(s){$("status").textContent=s}
 function code(){return Math.random().toString(36).slice(2,8).toUpperCase()}
@@ -704,8 +714,24 @@ function mountPlayer(id,announce=true){
 }
 function broadcast(event,payload){if(roomChannel)roomChannel.send({type:"broadcast",event,payload:{...payload,from:user.id,nick:profileName,ts:Date.now()}})}
 function remote(p,event){if(!p||p.from===user?.id)return;if(event==="video"){mountPlayer(p.videoId,false);return}if(!player)return;window._remoteApply=true;clearTimeout(window._remoteT);try{const at=typeof p.at==="number"?p.at:null;if(at!==null&&(p.action==="seek"||Math.abs((player.time()||0)-at)>2))player.seek(at);if(p.action==="play")player.play();if(p.action==="pause")player.pause()}catch(e){}window._remoteT=setTimeout(()=>window._remoteApply=false,800)}
-async function signUp(){const email=$("email").value.trim(),password=$("password").value,uname=($("nickname").value.trim()||email.split("@")[0]||"watcher").toLowerCase().replace(/[^a-z0-9_]/g,"_").slice(0,24);if(password.length<6)return say("Пароль должен быть не короче 6 символов.");const {error}=await db.auth.signUp({email,password,options:{data:{username:uname,display_name:$("nickname").value.trim()||uname}}});if(error)return say(error.message);say("Регистрация отправлена. Если включено подтверждение email, проверь почту, затем войди.")}
-async function signIn(){const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)return say(error.message);user=data.user;profileName=user.user_metadata?.display_name||user.user_metadata?.username||"Гость";await loadProfileData();showAuth();setAppTab(location.hash==="#achievements"?"achievements":"profile");status("Вошёл: "+user.email);clearSay();const params=new URLSearchParams(location.search);if(params.get("room")){const {data:r}=await db.from("rooms").select("*").eq("code",params.get("room").toUpperCase()).maybeSingle();if(r)await enterRoom(r)}}
+async function signUp(){
+ const email=$("email").value.trim(),password=$("password").value,uname=($("nickname").value.trim()||email.split("@")[0]||"watcher").toLowerCase().replace(/[^a-z0-9_]/g,"_").slice(0,24);
+ if(password.length<6)return say("Пароль должен быть не короче 6 символов.");
+ try{const {error}=await db.auth.signUp({email,password,options:{data:{username:uname,display_name:$("nickname").value.trim()||uname}}});if(error)return say(supabaseNetworkMessage(error));say("Регистрация отправлена. Если включено подтверждение email, проверь почту, затем войди.");}
+ catch(err){console.error("Supabase signUp failed:",err);say(supabaseNetworkMessage(err));}
+}
+async function signIn(){
+ const email=$("email").value.trim(),password=$("password").value;
+ if(!email||!password)return say("Введи email и пароль.");
+ try{
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error)return say(supabaseNetworkMessage(error));
+  user=data.user;profileName=user.user_metadata?.display_name||user.user_metadata?.username||"Гость";
+  await loadProfileData();showAuth();setAppTab(location.hash==="#achievements"?"achievements":"profile");status("Вошёл: "+user.email);clearSay();
+  const params=new URLSearchParams(location.search);
+  if(params.get("room")){const {data:r,error:roomError}=await db.from("rooms").select("*").eq("code",params.get("room").toUpperCase()).maybeSingle();if(roomError)say("Вход выполнен, но не удалось загрузить комнату: "+roomError.message);else if(r)await enterRoom(r)}
+ }catch(err){console.error("Supabase signIn failed:",err);say(supabaseNetworkMessage(err));}
+}
 function showAuth(){
  const logged=!!user;$("authScreen").hidden=logged;$("app").hidden=!logged;$("roomPanel").classList.toggle("hide",!logged);$("profileNavWrap").hidden=!logged;
  if(logged){status("Вошёл: "+user.email);syncProfileNav();$("app").scrollIntoView({behavior:"smooth",block:"start"})}else status("Не авторизован");
@@ -1036,14 +1062,17 @@ loadProfileData();trackWatch();
 
 loadYT();
 (async()=>{
- const {data}=await db.auth.getSession();
- if(data.session){
+ try{
+ const {data,error}=await db.auth.getSession();
+ if(error)console.warn("Supabase getSession:",error);
+ if(data?.session){
   user=data.session.user;profileName=user.user_metadata?.display_name||user.user_metadata?.username||"Гость";await loadProfileData();showAuth();setAppTab(location.hash==="#achievements"?"achievements":"profile");
   const p=new URLSearchParams(location.search).get("room");
   if(p){const {data:r}=await db.from("rooms").select("*").eq("code",p.toUpperCase()).maybeSingle();if(r)await enterRoom(r)}
  }else{
   $("authScreen").hidden=true;$("app").hidden=true;
  }
+ }catch(err){console.error("Supabase session check failed:",err);say(supabaseNetworkMessage(err));$("authScreen").hidden=false;$("app").hidden=true;}
 })();
 </script>
 </body></html>
