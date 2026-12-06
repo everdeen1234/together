@@ -399,6 +399,53 @@ body{min-height:100svh}
  .chatlog{height:240px}
 }
 @media(max-width:380px){.panelhead{padding:12px}.syncnote,.sources,.chathead{padding-left:12px;padding-right:12px}}
+
+/* Floating in-player chat: keeps the video visible and playing behind the panel */
+.playerwrap{isolation:isolate;overflow:hidden}
+.player-chat-toggle{
+ position:absolute;top:12px;right:12px;z-index:30;
+ display:flex;align-items:center;gap:7px;
+ padding:10px 14px;border:1px solid #ffffff35;border-radius:999px;
+ background:rgba(18,18,24,.82);color:#fff;backdrop-filter:blur(14px);
+ box-shadow:0 6px 22px #0007
+}
+.player-chat-toggle:disabled{opacity:.55}
+.player-chat-panel{
+ position:absolute;z-index:29;top:12px;right:12px;bottom:12px;
+ width:min(370px,48%);min-width:250px;
+ display:flex;flex-direction:column;overflow:hidden;
+ border:1px solid #ffffff35;border-radius:14px;
+ background:rgba(13,13,18,.91);color:#f5f5fb;
+ box-shadow:0 12px 36px #0009;backdrop-filter:blur(18px)
+}
+.player-chat-panel[hidden]{display:none!important}
+.player-chat-panel .panelhead{
+ flex:0 0 auto;padding:11px 12px;border-bottom:1px solid #ffffff20;
+ background:rgba(20,20,28,.8);color:#fff
+}
+.player-chat-panel .panelhead h2{color:#fff;font-size:14px}
+.player-chat-panel .panelhead .sub{color:#b7b7c5}
+.player-chat-panel .chatlog{
+ flex:1 1 auto;height:auto;min-height:0;max-height:none;
+ padding:12px;overflow-y:auto;background:transparent
+}
+.player-chat-panel .chatform{
+ flex:0 0 auto;padding:10px;border-top:1px solid #ffffff20;
+ background:rgba(16,16,22,.88)
+}
+.player-chat-panel .chatform input{background:#242430;border-color:#444454;color:#fff}
+.player-chat-panel .player-chat-close{
+ padding:6px 10px;min-width:36px;background:#282833;color:#fff;border-color:#ffffff20
+}
+@media(max-width:600px){
+ .player-chat-panel{
+  top:auto;left:12px;right:12px;bottom:12px;
+  width:auto;min-width:0;height:min(76%,440px);max-height:calc(100% - 24px)
+ }
+ .player-chat-toggle{top:10px;right:10px;padding:9px 12px}
+ .player-chat-panel .chatlog{padding:9px}
+}
+
 </style>
 </head>
 <body>
@@ -535,16 +582,22 @@ body{min-height:100svh}
   <section class="panel theater">
    <div class="panelhead"><div><h2>Совместный просмотр</h2><div class="sub">Синхронизация видео, паузы и перемотки</div></div><span class="pill" id="videoState">Ожидание</span></div>
    <form class="videoform" id="videoForm"><input id="videoUrl" type="text" inputmode="url" placeholder="Ссылка на видео: YouTube, Vimeo, .mp4, .m3u8, Rutube…" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit">Добавить</button></form>
-   <div class="playerwrap" id="playerWrap"><div class="placeholder"><div class="big">▶</div><b>Войди в аккаунт и комнату</b><div>Затем вставь ссылку на видео</div></div></div>
+   <div class="playerwrap" id="playerWrap">
+    <div class="placeholder"><div class="big">▶</div><b>Войди в аккаунт и комнату</b><div>Затем вставь ссылку на видео</div></div>
+    <button type="button" class="player-chat-toggle" id="playerChatToggle" aria-expanded="false" aria-controls="playerChatPanel" disabled>☰ Чат</button>
+    <section class="player-chat-panel" id="playerChatPanel" aria-label="Чат комнаты" hidden>
+      <div id="chatHead" class="panelhead chathead"><div><h2>Чат комнаты</h2><div class="sub">Общайся, не выходя из видео</div></div><button type="button" class="secondary player-chat-close" id="chatCloseBtn" aria-label="Закрыть чат">✕</button></div>
+      <div class="chatlog" id="chatLog"><div class="muted">Войди в комнату, чтобы начать общение.</div></div>
+      <form class="chatform" id="chatForm"><input id="chatInput" maxlength="1000" placeholder="Напиши сообщение…" autocomplete="off" enterkeyhint="send" disabled><button id="sendBtn" aria-label="Отправить" disabled>➤</button></form>
+    </section>
+  </div>
    <div class="syncnote" id="syncNote" hidden></div>
    <details class="sources"><summary>Какие источники поддерживаются</summary><div>
     <b>С полной синхронизацией:</b> YouTube, Vimeo, прямые ссылки на файлы (.mp4, .webm, .mov, .mkv) и потоки .m3u8 (HLS). Если у прямой ссылки нет расширения, допиши в конец <code>#video</code> (или <code>#hls</code> для потока).<br>
     <b>Без синхронизации паузы:</b> Rutube, VK Видео, Dailymotion, Twitch, Google Drive, Streamable, OK.ru, а также любой другой сайт или код <code>&lt;iframe&gt;</code>. Видео откроется у всех, но многие сайты запрещают встраивание.<br>
     Ошибка YouTube 153 значит, что не передан HTTP Referer: открывай сайт по HTTPS или localhost, а не через file://.
    </div></details>
-   <div class="panelhead chathead"><h2>Чат комнаты</h2><span class="sub">Сообщения видят все участники</span></div>
-   <div class="chatlog" id="chatLog"><div class="muted">Войди в комнату, чтобы начать общение.</div></div>
-   <form class="chatform" id="chatForm"><input id="chatInput" maxlength="1000" placeholder="Напиши сообщение…" autocomplete="off" enterkeyhint="send" disabled><button id="sendBtn" aria-label="Отправить" disabled>➤</button></form>
+
   </section>
  </section>
  <aside class="sidebar">
@@ -624,7 +677,16 @@ function loadScript(src){return new Promise((res,rej)=>{const s=document.createE
 function loadHls(){if(window.Hls)return Promise.resolve(window.Hls);if(!hlsPromise)hlsPromise=loadScript("https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js").then(()=>window.Hls).catch(e=>{hlsPromise=null;throw e});return hlsPromise}
 const AUTOPLAY_MSG="Браузер заблокировал автозапуск. Нажми ▶ на видео, чтобы присоединиться.";
 function emitPlayback(action,at){if(window._remoteApply||!room)return;broadcast("playback",{action,at})}
-function destroyPlayer(){try{player&&player.destroy&&player.destroy()}catch(e){}player=null;$("playerWrap").innerHTML=""}
+function destroyPlayer(){
+ try{player&&player.destroy&&player.destroy()}catch(e){}
+ player=null;
+ const wrap=$("playerWrap"),chatUI=wrap.querySelector(".player-chat-toggle"),chatPanel=$("playerChatPanel");
+ if(chatUI)chatUI.remove();
+ if(chatPanel)chatPanel.remove();
+ wrap.innerHTML="";
+ if(chatUI)wrap.appendChild(chatUI);
+ if(chatPanel)wrap.appendChild(chatPanel);
+}
 function setSyncNote(s,synced){
  const el=$("syncNote");el.textContent="";el.classList.toggle("ok",synced);
  const t=document.createElement("span");
@@ -736,7 +798,7 @@ function showAuth(){
  const logged=!!user;$("authScreen").hidden=logged;$("app").hidden=!logged;$("roomPanel").classList.toggle("hide",!logged);$("profileNavWrap").hidden=!logged;
  if(logged){status("Вошёл: "+user.email);syncProfileNav();$("app").scrollIntoView({behavior:"smooth",block:"start"})}else status("Не авторизован");
 }
-async function enterRoom(r){if(!user)return say("Сначала войди в аккаунт.");if(roomChannel)await db.removeChannel(roomChannel);if(dbChatChannel)await db.removeChannel(dbChatChannel);if(queueChannel)await db.removeChannel(queueChannel);room=r;history.replaceState(null,"",location.pathname+"?room="+r.code);$("activeRoomName").textContent=r.name;$("activeRoomSub").textContent="Код приглашения: "+r.code;$("copyLinkBtn").disabled=false;$("leaveRoomBtn").disabled=false;$("nextVideoBtn").disabled=false;$("voiceBtn").disabled=false;$("chatInput").disabled=false;$("sendBtn").disabled=false;
+async function enterRoom(r){if(!user)return say("Сначала войди в аккаунт.");if(roomChannel)await db.removeChannel(roomChannel);if(dbChatChannel)await db.removeChannel(dbChatChannel);if(queueChannel)await db.removeChannel(queueChannel);room=r;history.replaceState(null,"",location.pathname+"?room="+r.code);$("activeRoomName").textContent=r.name;$("activeRoomSub").textContent="Код приглашения: "+r.code;$("copyLinkBtn").disabled=false;$("leaveRoomBtn").disabled=false;$("nextVideoBtn").disabled=false;$("voiceBtn").disabled=false;$("chatInput").disabled=false;$("sendBtn").disabled=false;$("playerChatToggle").disabled=false;
  const {error:memErr}=await db.from("room_members").upsert({room_id:r.id,user_id:user.id,nickname:profileName},{onConflict:"room_id,user_id"});if(memErr)say("Не удалось записать участника: "+memErr.message);
  roomChannel=db.channel("watchparty:"+r.code,{config:{broadcast:{self:false},presence:{key:user.id},private:false}});
  roomChannel.on("broadcast",{event:"video"},({payload})=>remote(payload,"video")).on("broadcast",{event:"playback"},({payload})=>remote(payload,"playback")).on("broadcast",{event:"voice-signal"},({payload})=>handleSignal(payload));
@@ -757,7 +819,7 @@ async function loadChat(){const {data,error}=await db.from("chat_messages").sele
 function renderMessage(m){if(document.querySelector('[data-message-id="'+m.id+'"]'))return;const log=$("chatLog");const empty=log.querySelector(".muted");if(empty)empty.remove();const el=document.createElement("div");el.className="msg"+(m.user_id===user?.id?" mine":"");el.dataset.messageId=m.id;el.innerHTML='<div class="who">'+esc(m.nickname||"Гость")+'</div><div class="bubble">'+esc(m.message)+'</div>';log.appendChild(el);log.scrollTop=log.scrollHeight}
 async function sendChat(e){e.preventDefault();if(!room)return;const inp=$("chatInput"),message=inp.value.trim();if(!message)return;inp.value="";const {error}=await db.from("chat_messages").insert({room_id:room.id,user_id:user.id,nickname:profileName,message});if(error)say("Сообщение не отправлено: "+error.message)}
 function renderPeople(){const a=Object.values(people);$("peopleCount").textContent=a.length+" онлайн";$("people").innerHTML=a.length?a.map(p=>'<span class="person">'+esc(p.nick||"Участник")+'</span>').join(""):'<span class="muted">Пока никого нет</span>'}
-async function leaveRoom(){if(roomChannel)await db.removeChannel(roomChannel);if(dbChatChannel)await db.removeChannel(dbChatChannel);if(queueChannel)await db.removeChannel(queueChannel);roomChannel=dbChatChannel=queueChannel=null;room=null;people={};queue=[];$("queue").innerHTML='<div class="muted">Сначала войди в комнату</div>';destroyPlayer();currentVideoId=null;pendingVideo=null;$("syncNote").hidden=true;$("videoState").textContent="Ожидание";$("playerWrap").innerHTML='<div class="placeholder"><div class="big">▶</div>Выбери комнату</div>';$("activeRoomName").textContent="Нет активной комнаты";$("activeRoomSub").textContent="Создай комнату или введи код";$("copyLinkBtn").disabled=$("leaveRoomBtn").disabled=$("nextVideoBtn").disabled=$("voiceBtn").disabled=true;$("chatInput").disabled=$("sendBtn").disabled=true;status("Вышел из комнаты")}
+async function leaveRoom(){if(roomChannel)await db.removeChannel(roomChannel);if(dbChatChannel)await db.removeChannel(dbChatChannel);if(queueChannel)await db.removeChannel(queueChannel);roomChannel=dbChatChannel=queueChannel=null;room=null;people={};queue=[];$("queue").innerHTML='<div class="muted">Сначала войди в комнату</div>';destroyPlayer();currentVideoId=null;pendingVideo=null;$("syncNote").hidden=true;$("videoState").textContent="Ожидание";$("playerWrap").insertAdjacentHTML("afterbegin",'<div class="placeholder"><div class="big">▶</div>Выбери комнату</div>');$("activeRoomName").textContent="Нет активной комнаты";$("activeRoomSub").textContent="Создай комнату или введи код";$("copyLinkBtn").disabled=$("leaveRoomBtn").disabled=$("nextVideoBtn").disabled=$("voiceBtn").disabled=true;$("chatInput").disabled=$("sendBtn").disabled=$("playerChatToggle").disabled=true;$("playerChatPanel").hidden=true;$("playerChatToggle").setAttribute("aria-expanded","false");$("playerChatToggle").textContent="☰ Чат";status("Вышел из комнаты")}
 async function copyInvite(){const url=location.origin+location.pathname+"?room="+room.code;try{await navigator.clipboard.writeText(url);say("Ссылка скопирована: "+url)}catch(e){prompt("Скопируй ссылку",url)}}
 async function voiceStart(){if(!roomChannel)return;if(!voiceOn){try{localStream=await navigator.mediaDevices.getUserMedia({audio:true});voiceOn=true;$("voiceBtn").textContent="Выключить микрофон";$("voiceStatus").textContent="Микрофон включён";Object.values(people).forEach(p=>{if(p.id!==user.id)makeOffer(p.id)});}catch(e){say("Не удалось включить микрофон. Нужен HTTPS/localhost и разрешение браузера.");}return;}voiceOn=false;localStream?.getTracks().forEach(t=>t.stop());localStream=null;Object.values(peers).forEach(pc=>pc.close());peers={};$("voiceBtn").textContent="Включить микрофон";$("voiceStatus").textContent="Микрофон выключен"}
 function peer(id){if(peers[id])return peers[id];const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});peers[id]=pc;if(localStream)localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));pc.onicecandidate=e=>{if(e.candidate)broadcast("voice-signal",{target:id,signal:{candidate:e.candidate}})};pc.ontrack=e=>{$("remoteAudio").srcObject=e.streams[0]};pc.onconnectionstatechange=()=>{$("voiceStatus").textContent="Голос: "+pc.connectionState};return pc}
@@ -944,7 +1006,20 @@ $("signupBtn").onclick=()=>setAuthMode("signup");
 $("loginTab").onclick=()=>setAuthMode("login");$("registerTab").onclick=()=>setAuthMode("signup");
 $("headerLogin").onclick=()=>openAuth("login");
 $("heroCta").onclick=e=>{e.preventDefault();openAuth("signup")};
-$("authHome").onclick=e=>{e.preventDefault();$("authScreen").hidden=true;$("app").hidden=true;history.replaceState(null,"",location.pathname);$("top").scrollIntoView({behavior:"smooth"})};$("createRoomBtn").onclick=createRoom;$("joinRoomBtn").onclick=joinRoom;$("leaveRoomBtn").onclick=leaveRoom;$("copyLinkBtn").onclick=copyInvite;$("nextVideoBtn").onclick=nextVideo;$("videoForm").onsubmit=e=>{e.preventDefault();addQueue($("videoUrl").value)};$("chatForm").onsubmit=sendChat;$("voiceBtn").onclick=voiceStart;$("logoutBtn").onclick=async()=>{await leaveRoom();await db.auth.signOut();user=null;profileAvatarData="";showAuth();syncProfileNav();status("Не авторизован")};
+$("authHome").onclick=e=>{e.preventDefault();$("authScreen").hidden=true;$("app").hidden=true;history.replaceState(null,"",location.pathname);$("top").scrollIntoView({behavior:"smooth"})};$("createRoomBtn").onclick=createRoom;$("joinRoomBtn").onclick=joinRoom;$("leaveRoomBtn").onclick=leaveRoom;$("copyLinkBtn").onclick=copyInvite;$("nextVideoBtn").onclick=nextVideo;$("videoForm").onsubmit=e=>{e.preventDefault();addQueue($("videoUrl").value)};$("chatForm").onsubmit=sendChat;
+$("playerChatToggle").onclick=()=>{
+ const panel=$("playerChatPanel"),open=panel.hidden;
+ panel.hidden=!open;
+ $("playerChatToggle").setAttribute("aria-expanded",String(open));
+ $("playerChatToggle").textContent=open?"✕ Скрыть чат":"☰ Чат";
+ if(open){const log=$("chatLog");log.scrollTop=log.scrollHeight;$("chatInput").focus({preventScroll:true});}
+};
+$("chatCloseBtn").onclick=()=>{
+ $("playerChatPanel").hidden=true;
+ $("playerChatToggle").setAttribute("aria-expanded","false");
+ $("playerChatToggle").textContent="☰ Чат";
+};
+$("voiceBtn").onclick=voiceStart;$("logoutBtn").onclick=async()=>{await leaveRoom();await db.auth.signOut();user=null;profileAvatarData="";showAuth();syncProfileNav();status("Не авторизован")};
 
 /* Separate profile and achievements tabs, also reachable from the top-left profile menu */
 function setAppTab(tab){const isProfile=tab!=="achievements";$("profilePanel").hidden=!isProfile;$("achievementsPanel").hidden=isProfile;document.querySelectorAll("[data-app-tab]").forEach(b=>b.classList.toggle("active",b.dataset.appTab===tab));$("profileNavMenu").hidden=true;$("profileNavTrigger").setAttribute("aria-expanded","false");if(user)history.replaceState(null,"",location.pathname+(location.search||"")+(tab==="achievements"?"#achievements":"#profile"))}
