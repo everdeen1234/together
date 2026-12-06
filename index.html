@@ -458,6 +458,52 @@ body{min-height:100svh}
  width:100vw;height:100vh;max-width:none;max-height:none;
  aspect-ratio:auto;background:#000
 }
+/* CSS fallback for mobile browsers without Fullscreen API support */
+.playerwrap.mobile-fullscreen{
+ position:fixed!important;
+ inset:0!important;
+ z-index:2147483000!important;
+ width:100vw!important;
+ height:100vh!important;
+ height:100dvh!important;
+ max-width:none!important;
+ max-height:none!important;
+ min-height:0!important;
+ aspect-ratio:auto!important;
+ margin:0!important;
+ border:0!important;
+ border-radius:0!important;
+ background:#000!important;
+ overflow:hidden!important;
+}
+.playerwrap.mobile-fullscreen>iframe,
+.playerwrap.mobile-fullscreen>video,
+.playerwrap.mobile-fullscreen>#ytHost{
+ width:100%!important;
+ height:100%!important;
+ max-width:none!important;
+ max-height:none!important;
+}
+.playerwrap.mobile-fullscreen .player-fullscreen-toggle{
+ top:max(10px,env(safe-area-inset-top))!important;
+ left:max(10px,env(safe-area-inset-left))!important;
+}
+.playerwrap.mobile-fullscreen .player-chat-toggle{
+ top:max(10px,env(safe-area-inset-top))!important;
+ right:max(10px,env(safe-area-inset-right))!important;
+}
+.playerwrap.mobile-fullscreen .player-chat-panel{
+ top:calc(58px + env(safe-area-inset-top))!important;
+ right:max(12px,env(safe-area-inset-right))!important;
+ bottom:max(12px,env(safe-area-inset-bottom))!important;
+ max-height:calc(100% - 82px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;
+}
+html.mobile-player-fullscreen,
+body.mobile-player-fullscreen{
+ overflow:hidden!important;
+ overscroll-behavior:none!important;
+}
+
 .playerwrap:fullscreen iframe,.playerwrap:fullscreen video,
 .playerwrap:-webkit-full-screen iframe,.playerwrap:-webkit-full-screen video{
  width:100%;height:100%;object-fit:contain
@@ -1161,17 +1207,62 @@ $("loginTab").onclick=()=>setAuthMode("login");$("registerTab").onclick=()=>setA
 $("headerLogin").onclick=()=>openAuth("login");
 $("heroCta").onclick=e=>{e.preventDefault();openAuth("signup")};
 $("authHome").onclick=e=>{e.preventDefault();$("authScreen").hidden=true;$("app").hidden=true;history.replaceState(null,"",location.pathname);$("top").scrollIntoView({behavior:"smooth"})};$("createRoomBtn").onclick=createRoom;$("joinRoomBtn").onclick=joinRoom;$("leaveRoomBtn").onclick=leaveRoom;$("copyLinkBtn").onclick=copyInvite;$("nextVideoBtn").onclick=nextVideo;$("videoForm").onsubmit=e=>{e.preventDefault();addQueue($("videoUrl").value)};$("chatForm").onsubmit=sendChat;
+function isPlayerFullscreen(){
+ const wrap=$("playerWrap");
+ return document.fullscreenElement===wrap ||
+        document.webkitFullscreenElement===wrap ||
+        wrap.classList.contains("mobile-fullscreen");
+}
+function enterCssFullscreen(){
+ const wrap=$("playerWrap");
+ wrap.classList.add("mobile-fullscreen");
+ document.documentElement.classList.add("mobile-player-fullscreen");
+ document.body.classList.add("mobile-player-fullscreen");
+ updateFullscreenButton();
+}
+async function exitPlayerFullscreen(){
+ const wrap=$("playerWrap");
+ if(wrap.classList.contains("mobile-fullscreen")){
+  wrap.classList.remove("mobile-fullscreen");
+  document.documentElement.classList.remove("mobile-player-fullscreen");
+  document.body.classList.remove("mobile-player-fullscreen");
+ }
+ try{
+  if(document.fullscreenElement===wrap && document.exitFullscreen) await document.exitFullscreen();
+  else if(document.webkitFullscreenElement===wrap && document.webkitExitFullscreen) document.webkitExitFullscreen();
+ }catch(e){}
+ updateFullscreenButton();
+}
 $("playerFullscreenToggle").onclick=async()=>{
  const wrap=$("playerWrap");
+ if(isPlayerFullscreen()){
+  await exitPlayerFullscreen();
+  return;
+ }
+ // Prefer native fullscreen, but fall back to a fixed CSS overlay on mobile.
  try{
-  if(document.fullscreenElement===wrap){await document.exitFullscreen();}
-  else if(wrap.requestFullscreen){await wrap.requestFullscreen();}
-  else if(wrap.webkitRequestFullscreen){wrap.webkitRequestFullscreen();}
-  else say("Полноэкранный режим не поддерживается этим браузером.");
- }catch(e){say("Не удалось открыть полноэкранный режим. Проверь разрешение браузера.");}
+  if(wrap.requestFullscreen){
+   await wrap.requestFullscreen();
+   updateFullscreenButton();
+   return;
+  }
+  if(wrap.webkitRequestFullscreen){
+   wrap.webkitRequestFullscreen();
+   updateFullscreenButton();
+   return;
+  }
+ }catch(e){
+  // Some mobile browsers expose the API but reject fullscreen for regular elements.
+ }
+ enterCssFullscreen();
 };
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape" && $("playerWrap").classList.contains("mobile-fullscreen")){
+  exitPlayerFullscreen();
+ }
+});
 function updateFullscreenButton(){
- const active=document.fullscreenElement===$("playerWrap")||document.webkitFullscreenElement===$("playerWrap");
+ const active=isPlayerFullscreen();
  $("playerFullscreenToggle").textContent=active?"⤢ Выйти из полного экрана":"⛶ На весь экран";
 }
 document.addEventListener("fullscreenchange",updateFullscreenButton);
